@@ -1,0 +1,149 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+
+-- // FUNCIÓN ANTI-DIE (BYPASS) // --
+local function activateAntiDie()
+    local char = player.Character or player.CharacterAdded:Wait()
+    local hum = char:WaitForChild("Humanoid")
+    
+    hum.BreakJointsOnDeath = false
+    hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+
+    hum:GetPropertyChangedSignal("Health"):Connect(function()
+        if hum.Health <= 0 then hum.Health = hum.MaxHealth end
+    end)
+
+    hum.Died:Connect(function()
+        task.wait()
+        local newHum = Instance.new("Humanoid")
+        newHum.Parent = char
+        workspace.CurrentCamera.CameraSubject = newHum
+        hum:Destroy()
+    end)
+end
+
+activateAntiDie()
+player.CharacterAdded:Connect(activateAntiDie)
+
+-- // VARIABLES GLOBALES // --
+local character, hrp, hum
+local speedActive, jumpActive = false, false
+local normalV, stealV, jumpV = 60, 30, 50 -- Normal ahora en 60
+local spinAngle = 0
+
+local function setupCharacter(char)
+    character = char
+    hrp = char:WaitForChild("HumanoidRootPart")
+    hum = char:WaitForChild("Humanoid")
+end
+if player.Character then setupCharacter(player.Character) end
+player.CharacterAdded:Connect(setupCharacter)
+
+local function create(class, props)
+    local obj = Instance.new(class)
+    for k, v in pairs(props) do if k ~= "Parent" then obj[k] = v end end
+    if props.Parent then obj.Parent = props.Parent end
+    return obj
+end
+
+-- // DISEÑO LUXURY MODERN // --
+local ScreenGui = create("ScreenGui", { Name = "LuxuryFinalV4", ResetOnSpawn = false, Parent = player.PlayerGui })
+local MainFrame = create("Frame", {
+    Size = UDim2.new(0, 350, 0, 190),
+    Position = UDim2.new(0.5, -175, 0.15, 0),
+    BackgroundColor3 = Color3.fromRGB(12, 12, 14),
+    BorderSizePixel = 0,
+    Active = true,
+    Draggable = true,
+    Parent = ScreenGui
+})
+create("UICorner", { CornerRadius = UDim.new(0, 10), Parent = MainFrame })
+create("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 1.5, Transparency = 0.8, Parent = MainFrame })
+
+create("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 45), Position = UDim2.new(0, 15, 0, 0),
+    Text = "LUXURY SPEED & SPIN", TextColor3 = Color3.fromRGB(255, 255, 255),
+    TextSize = 18, Font = "GothamBold", TextXAlignment = "Left", BackgroundTransparency = 1, Parent = MainFrame
+})
+
+local function createInput(pos, default, label)
+    local box = create("TextBox", {
+        Size = UDim2.new(0, 95, 0, 40), Position = pos,
+        BackgroundColor3 = Color3.fromRGB(25, 25, 28), Text = default,
+        TextColor3 = Color3.fromRGB(255, 255, 255), TextSize = 16, Font = "GothamBold",
+        ClearTextOnFocus = false, Parent = MainFrame
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = box })
+    create("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 1, 2),
+        Text = label, TextColor3 = Color3.fromRGB(180, 180, 180),
+        TextSize = 11, Font = "GothamBold", BackgroundTransparency = 1, Parent = box
+    })
+    return box
+end
+
+local InNormal = createInput(UDim2.new(0.05, 0, 0, 60), "60", "NORMAL")
+local InSteal = createInput(UDim2.new(0.36, 0, 0, 60), "30", "STEAL")
+local InJump = createInput(UDim2.new(0.67, 0, 0, 60), "50", "JUMP")
+
+local SpeedBtn = create("TextButton", {
+    Size = UDim2.new(0, 150, 0, 45), Position = UDim2.new(0.05, 0, 0, 135),
+    BackgroundColor3 = Color3.fromRGB(30, 30, 35), Text = "SPEED: OFF",
+    TextColor3 = Color3.fromRGB(255, 255, 255), Font = "GothamBold", TextSize = 14, Parent = MainFrame
+})
+create("UICorner", { CornerRadius = UDim.new(0, 8), Parent = SpeedBtn })
+
+local JumpBtn = create("TextButton", {
+    Size = UDim2.new(0, 150, 0, 45), Position = UDim2.new(0.52, 0, 0, 135),
+    BackgroundColor3 = Color3.fromRGB(30, 30, 35), Text = "JUMP: OFF",
+    TextColor3 = Color3.fromRGB(255, 255, 255), Font = "GothamBold", TextSize = 14, Parent = MainFrame
+})
+create("UICorner", { CornerRadius = UDim.new(0, 8), Parent = JumpBtn })
+
+-- // LÓGICA DE SPIN REAL Y MOVIMIENTO // --
+RunService.Heartbeat:Connect(function()
+    normalV = tonumber(InNormal.Text) or 60
+    stealV = tonumber(InSteal.Text) or 30
+    jumpV = tonumber(InJump.Text) or 50
+
+    if speedActive and hrp and hum then
+        local isSteal = hum.WalkSpeed < 25
+        
+        -- Movimiento Manual
+        if hum.MoveDirection.Magnitude > 0 then
+            local speed = isSteal and stealV or normalV
+            hrp.AssemblyLinearVelocity = Vector3.new(
+                hum.MoveDirection.X * speed, 
+                hrp.AssemblyLinearVelocity.Y, 
+                hum.MoveDirection.Z * speed
+            )
+        end
+        
+        -- SPINBOT REAL: Rotación independiente del movimiento
+        if isSteal then
+            spinAngle = (spinAngle + 50) % 360 
+            hrp.CFrame = CFrame.new(hrp.Position) * CFrame.Angles(0, math.rad(spinAngle), 0)
+        end
+    end
+end)
+
+SpeedBtn.MouseButton1Click:Connect(function()
+    speedActive = not speedActive
+    SpeedBtn.Text = speedActive and "SPEED: ON" or "SPEED: OFF"
+    SpeedBtn.BackgroundColor3 = speedActive and Color3.fromRGB(0, 120, 255) or Color3.fromRGB(30, 30, 35)
+end)
+
+JumpBtn.MouseButton1Click:Connect(function()
+    jumpActive = not jumpActive
+    JumpBtn.Text = jumpActive and "JUMP: ON" or "JUMP: OFF"
+    JumpBtn.BackgroundColor3 = jumpActive and Color3.fromRGB(0, 200, 100) or Color3.fromRGB(30, 30, 35)
+end)
+
+UserInputService.JumpRequest:Connect(function()
+    if jumpActive and hrp then
+        hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, jumpV, hrp.AssemblyLinearVelocity.Z)
+    end
+end)
